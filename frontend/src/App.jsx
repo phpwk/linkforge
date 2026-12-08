@@ -1,22 +1,43 @@
 import { useEffect, useState } from 'react';
 import { createLink, listLinks, shortUrlFor } from './api';
 
+// navigator.clipboard only exists in secure contexts (HTTPS or localhost).
+// The app is often served over plain HTTP on a LAN address, so fall back
+// to the legacy copy command, which works there.
+function copyText(text) {
+  if (navigator.clipboard && window.isSecureContext) {
+    return navigator.clipboard.writeText(text);
+  }
+  const ta = document.createElement('textarea');
+  ta.value = text;
+  ta.setAttribute('readonly', '');
+  ta.style.position = 'fixed';
+  ta.style.opacity = '0';
+  document.body.appendChild(ta);
+  ta.select();
+  const ok = document.execCommand('copy');
+  document.body.removeChild(ta);
+  return ok ? Promise.resolve() : Promise.reject(new Error('copy command failed'));
+}
+
 function CopyButton({ text }) {
-  const [copied, setCopied] = useState(false);
+  const [status, setStatus] = useState('idle');
 
   async function copy() {
     try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
+      await copyText(text);
+      setStatus('copied');
     } catch {
-      setCopied(false);
+      setStatus('failed');
     }
+    setTimeout(() => setStatus('idle'), 1500);
   }
+
+  const label = status === 'copied' ? 'Copied' : status === 'failed' ? 'Copy failed' : 'Copy';
 
   return (
     <button type="button" className="btn-ghost" onClick={copy} aria-label={`Copy ${text}`}>
-      {copied ? 'Copied' : 'Copy'}
+      {label}
     </button>
   );
 }

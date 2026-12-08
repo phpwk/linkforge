@@ -10,9 +10,38 @@ const { buildLinksRouter } = require('./routes/links');
  * bootstrap (below) so tests can build an app against a pool of
  * their choosing without spinning up a real HTTP listener.
  */
+/**
+ * CORS for the browser SPA, which is served from a different origin
+ * than the API. CORS_ALLOWED_ORIGINS is a comma-separated allowlist;
+ * unset means any origin. No credentials are sent, so `*` is safe here.
+ */
+function corsMiddleware(env = process.env) {
+  const allowed = (env.CORS_ALLOWED_ORIGINS || '*')
+    .split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
+  return (req, res, next) => {
+    const origin = req.headers.origin;
+    if (allowed.includes('*')) {
+      res.set('Access-Control-Allow-Origin', '*');
+    } else if (origin && allowed.includes(origin)) {
+      res.set('Access-Control-Allow-Origin', origin);
+      res.set('Vary', 'Origin');
+    }
+    res.set('Access-Control-Allow-Methods', 'GET,POST,OPTIONS');
+    res.set('Access-Control-Allow-Headers', 'Content-Type');
+    res.set('Access-Control-Max-Age', '600');
+    if (req.method === 'OPTIONS') {
+      return res.status(204).end();
+    }
+    next();
+  };
+}
+
 function buildApp(pool) {
   const app = express();
   app.disable('x-powered-by');
+  app.use(corsMiddleware());
   app.use(express.json({ limit: '16kb' }));
   app.use(httpMetricsMiddleware);
 
